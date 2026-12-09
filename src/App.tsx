@@ -44,6 +44,7 @@ const AdminWorkspace = fromModule(adminModule, 'AdminWorkspace');
 const AdminOverview = fromModule(adminModule, 'AdminOverview');
 const AdminVillages = fromModule(adminModule, 'AdminVillages');
 const AdminResources = fromModule(adminModule, 'AdminResources');
+const AdminAccounts = fromModule(adminModule, 'AdminAccounts');
 const AdminReports = fromModule(adminModule, 'AdminReports');
 
 const PharmacyWorkspace = fromModule(pharmacyModule, 'PharmacyWorkspace');
@@ -96,6 +97,7 @@ const App = () => (
                 <Route index element={<AdminOverview />} />
                 <Route path="villages" element={<AdminVillages />} />
                 <Route path="resources" element={<AdminResources />} />
+                <Route path="accounts" element={<AdminAccounts />} />
                 <Route path="reports" element={<AdminReports />} />
               </Route>
 
