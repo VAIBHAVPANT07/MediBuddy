@@ -9,20 +9,25 @@ export default {
   theme: {
     container: {
       center: true,
-      padding: "2rem",
+      padding: "1.25rem",
       screens: {
-        "2xl": "1400px",
+        "2xl": "1320px",
       },
     },
     extend: {
       fontFamily: {
-        sans: ['"Inter Tight"', 'system-ui', 'sans-serif'],
-        display: ['"Instrument Serif"', 'Georgia', 'serif'],
+        // Devanagari falls through to the system face so the Hindi path needs no download.
+        sans: ['Satoshi', '"Nirmala UI"', '"Kohinoor Devanagari"', 'system-ui', 'sans-serif'],
+        display: ['"Playfair Display"', '"Nirmala UI"', 'Georgia', 'serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
       },
       colors: {
         role: "hsl(var(--role) / <alpha-value>)",
         ink: "hsl(var(--ink) / <alpha-value>)",
+        queued: "hsl(var(--queued) / <alpha-value>)",
+        synced: "hsl(var(--synced) / <alpha-value>)",
+        alert: "hsl(var(--alert) / <alpha-value>)",
+        line: "hsl(var(--line) / <alpha-value>)",
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
@@ -71,6 +76,17 @@ export default {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
+        panel: "var(--radius-panel)",
+      },
+      boxShadow: {
+        lift: "0 22px 40px -30px hsl(41 60% 14% / 0.34)",
+        stamp: "0 0 0 1px hsl(var(--role) / 0.22), 0 14px 26px -22px hsl(41 60% 14% / 0.36)",
+      },
+      fontSize: {
+        // Fluid display steps. A serif needs less negative tracking than a grotesque.
+        hero: ["clamp(2.9rem, 5.4vw, 4.9rem)", { lineHeight: "1.02", letterSpacing: "-0.018em" }],
+        section: ["clamp(2rem, 4.2vw, 3.4rem)", { lineHeight: "1.06", letterSpacing: "-0.014em" }],
+        metric: ["clamp(2.4rem, 4.6vw, 3.8rem)", { lineHeight: "1", letterSpacing: "-0.02em" }],
       },
       keyframes: {
         "accordion-down": {
