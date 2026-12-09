@@ -8,7 +8,15 @@ import { Chip, Counter, EmptyState, Meter, NotConnected, Panel, Stat } from '@/c
 import { PageHead, Workspace, type WorkspaceNavItem } from '@/components/workspace';
 import { useSync } from '@/lib/sync';
 import { cn } from '@/lib/utils';
-import { createPharmacyMedicine, describeApiError, getPharmacyInventory, type PharmacyMedicine } from '@/lib/api';
+import {
+  createPharmacyMedicine,
+  describeApiError,
+  getPharmacyInventory,
+  getRoutedPrescription,
+  getRoutedPrescriptions,
+  type PharmacyMedicine,
+  type RoutedPrescription,
+} from '@/lib/api';
 
 interface PharmacyData {
   medicines: PharmacyMedicine[];
@@ -208,25 +216,80 @@ export function PharmacyStock() {
  */
 export function PharmacyLedger() {
   const { medicines } = usePharmacyData();
+  const [prescriptions, setPrescriptions] = useState<RoutedPrescription[]>([]);
+  const [selected, setSelected] = useState<RoutedPrescription | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    getRoutedPrescriptions()
+      .then((rows) => { if (active) setPrescriptions(rows); })
+      .catch((error) => toast.error('Routed prescriptions did not load', { description: describeApiError(error) }))
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  const readPrescription = async (id: string) => {
+    try {
+      setSelected(await getRoutedPrescription(id));
+    } catch (error) {
+      toast.error('Prescription is not available to this pharmacy', { description: describeApiError(error) });
+    }
+  };
+
   return (
     <>
       <PageHead
         title="Dispensing"
-        lede="A prescription is a clinical instruction, not a receipt. This workspace can show what was prescribed; it cannot yet confirm what left your counter."
+        lede="Read prescriptions routed to this pharmacy. A read does not record a sale or confirm that medicine was dispensed."
       />
 
       <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
-        <Panel eyebrow="What patients were given" title="Prescriptions reaching your patients">
-          <EmptyState
-            title="Dispensing queue not connected"
-            body="The API stores a prescription against the patient record but does not expose it to a pharmacy queue yet, so there is nothing honest to list here."
-          />
-          <p className="mt-5 border-t pt-4 text-[13px] leading-relaxed text-muted-foreground">
-            The earlier version of this screen showed a sales table of three invented orders. It was removed rather than kept looking plausible.
-          </p>
+        <Panel eyebrow="Only prescriptions routed here" title="Prescriptions to dispense">
+          {loading ? (
+            <p className="py-6 text-[14px] text-muted-foreground">Loading routed prescriptions…</p>
+          ) : prescriptions.length === 0 ? (
+            <EmptyState title="No routed prescriptions" body="A doctor must select this pharmacy when creating a prescription before it appears here." />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[560px] text-left text-sm">
+                <thead>
+                  <tr className="border-b text-[10px] uppercase tracking-[.16em] text-muted-foreground">
+                    <th className="pb-3 font-medium">Prescription</th>
+                    <th className="pb-3 font-medium">Issued</th>
+                    <th className="pb-3 font-medium">Medicine</th>
+                    <th className="pb-3 font-medium">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {prescriptions.map((prescription) => (
+                    <tr key={prescription.id} className="border-b last:border-0">
+                      <td className="py-4 font-mono text-xs">{prescription.id.slice(0, 8)}</td>
+                      <td className="py-4">{new Date(prescription.issuedAt).toLocaleString('en-IN')}</td>
+                      <td className="py-4">{prescription.medicationName || 'Prescription'}</td>
+                      <td className="py-4">
+                        <Button size="sm" variant="outline" onClick={() => readPrescription(prescription.id)}>
+                          Read to dispense
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </Panel>
 
         <div className="space-y-6">
+          {selected && (
+            <Panel eyebrow="Authorized prescription" title={selected.medicationName || 'Prescription'}>
+              <p className="text-[13px] text-muted-foreground">Patient: {selected.patientName || 'Patient'}</p>
+              <p className="mt-4 whitespace-pre-wrap text-[14px]">{selected.instructions || 'No additional instructions.'}</p>
+              <p className="mt-4 border-t pt-3 text-[12px] text-muted-foreground">
+                Read-only. This app does not record dispensing.
+              </p>
+            </Panel>
+          )}
           <NotConnected>
             <strong className="text-foreground">Sales ledger.</strong> No invoice or payment record is created when stock changes, so revenue cannot be reported.
           </NotConnected>

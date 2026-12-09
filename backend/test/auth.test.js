@@ -18,8 +18,8 @@ test('registration requires a valid contact and a long password', () => {
   assert.equal(registerSchema.safeParse({ phone: 'bad', password: 'a-long-demo-password' }).success, false);
 });
 
-test('role validation only permits the four configured roles', () => {
-  for (const role of ['patient', 'doctor', 'admin', 'seller']) assert.equal(roleSchema.safeParse(role).success, true);
+test('role validation only permits the configured roles', () => {
+  for (const role of ['patient', 'doctor', 'admin', 'seller', 'asha']) assert.equal(roleSchema.safeParse(role).success, true);
   assert.equal(roleSchema.safeParse('owner').success, false);
 });
 
@@ -29,6 +29,7 @@ test('production OTP login cannot self-assign staff roles', () => {
   assert.equal(canSelfAssignRole('production', ['doctor'], 'doctor'), true);
   assert.equal(canSelfAssignRole('production', ['doctor'], 'admin'), false);
   assert.equal(canSelfAssignRole('development', [], 'admin'), true);
+  assert.equal(canSelfAssignRole('test', [], 'asha'), false);
 });
 
 test('phone OTP request requires a valid phone and known portal role', () => {

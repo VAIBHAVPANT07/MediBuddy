@@ -13,7 +13,7 @@ Requirements: Node.js 22+, pnpm (via Corepack), and the configured local Postgre
 3. Run `corepack pnpm dev:full` from the repository root and open **http://localhost:5175**. The API health check is **http://localhost:3002/api/health**.
 4. Press Ctrl+C to stop. To start again, run `corepack pnpm dev:full`.
 
-Development and demo production OTP use a one-time code shown in the sign-in screen. Only the four approved demo phone numbers can request or verify an OTP; all other numbers are rejected. Local OTP signup allows choosing any portal role for convenience; production requires provisioned staff roles. Do not use real patient data in this prototype.
+OTP delivery is simulated for four allowlisted demo phone numbers, and the generated code is returned to the client by the current demo API. This is not a production authentication flow. Role self-assignment is restricted to `NODE_ENV=development`; production accounts require provisioned roles. Do not use real patient data in this prototype.
 
 `corepack pnpm dev:stop` stops a launcher started with `dev:full`.
 
@@ -45,16 +45,25 @@ If Render logs show `Running 'yarn start'`, the existing Render service is using
 - Node.js/TypeScript API in `backend/`, PostgreSQL 15-compatible migration, local Compose service, health check, and OpenAPI JSON document.
 - Relational tables for users/roles, patient/doctor/seller profiles, organizations, appointments, encounters, prescriptions, vaccinations, medicines, timestamped stock entries, consent, audit, sync queue, and triage/model metadata.
 - Patient-only password registration, Argon2id password hashes, login, short-lived signed access cookies, rotating refresh cookies, logout revocation, and role middleware.
-- Development-only local OTP, Argon2id password registration/login, rotating refresh sessions, server-side role checks, and audited patient profile creation. Phone is a contact field and is not phone-verified.
+- Allowlisted demo OTP (delivery is not configured), Argon2id password registration/login, rotating refresh sessions, server-side role checks, and audited patient profile creation. Phone is a contact field and is not phone-verified.
 - Appointment requests are persisted in PostgreSQL. Patients can list/request/cancel their own appointments; doctors can list only their assigned appointments, approve/reschedule/cancel them. Reads and writes are audited.
 - Patient/doctor records, doctor prescription creation, pharmacy inventory/catalog, and aggregated admin analytics are connected to API endpoints. Synthea physicians can be browsed for demo appointments while their synthetic login identities stay disabled.
 - Permission matrix and threat model: [`docs/permission_matrix.md`](docs/permission_matrix.md), [`docs/threat_model.md`](docs/threat_model.md), and [`docs/er_diagram.md`](docs/er_diagram.md).
 
+### Implemented in Phase 2
+
+- Deny-by-default role checks now require the JWT role to match a current `user_roles` assignment. Demo role self-assignment is restricted to `NODE_ENV=development`; imported Synthea access is not available in tests or production.
+- Patient consent API and UI support purpose-bound `patient_records` and `assisted_access` grants with mandatory expiry and revocation. Every protected request rechecks current consent; revocation blocks the next request.
+- Admins can view pseudonymous account IDs/status/roles, activate or deactivate accounts, and assign/revoke patient, doctor, seller or ASHA roles. The API does not expose account contacts or patient records to this management view, and admins cannot grant/remove the admin role or deactivate themselves.
+- Doctors can route prescriptions to an active pharmacy. Pharmacy queue and detail reads are scoped to `prescriptions.seller_id` for that seller.
+- ASHA is an account role with a dedicated assisted-access portal. ASHA can read records and manage appointment requests only for patients with active `assisted_access` consent; it does not impersonate a patient.
+- The 89-case Supertest/Vitest authorization suite is traced in [`docs/permission_matrix.md`](docs/permission_matrix.md). Run it against a disposable PostgreSQL database with `cd backend && AUTHZ_TEST_DATABASE_URL=postgres://... npm test`.
+
 ### Deferred / not implemented
 
 - A streaming, transactional Synthea CSV importer is implemented and has imported the supported files. Header checks, mappings, import results, and rerun instructions are documented in [`docs/synthea_mapping.md`](docs/synthea_mapping.md).
-- Full clinical record authoring, consent management UI, dispensing/sales workflow, live video provider, sync, triage, and clinician override endpoints.
-- Staff provisioning interface, SMS/phone verification provider, access audit coverage for future clinical endpoints, analytics small-cell suppression implementation, backups, and evaluation results.
+- Full clinical record authoring, prescription signature state, actual dispensing/sales workflow, live video provider, offline sync, triage, vaccination authoring, and clinician override endpoints.
+- Staff invitation/account creation, SMS/phone verification provider, complete audit coverage for all data routes, analytics small-cell suppression implementation, backups, and evaluation results.
 - No AI model or clinical rules are active. Triage must never diagnose, prescribe, or replace clinical judgement. Future triage intended use: “Triage guidance for patients and village health workers; does not diagnose, prescribe, or replace a clinician.”
 
 ## Synthea data policy and mapping status
@@ -82,18 +91,33 @@ The importer deterministically maps source locations to configured synthetic Utt
 | `GET` | `/api/health` | API and database readiness |
 | `POST` | `/api/auth/register` | Create patient account (password, phone/email) |
 | `POST` | `/api/auth/login` | Password login |
-| `POST` | `/api/auth/otp/request` | Generate a development-only six-digit verification code |
-| `POST` | `/api/auth/otp/verify` | Verify email code and create/sign in to an account |
+| `POST` | `/api/auth/otp/request` | Request a demo six-digit phone code for an allowlisted number |
+| `POST` | `/api/auth/otp/verify` | Verify phone code and create/sign in to an account |
 | `POST` | `/api/auth/refresh` | Rotate refresh session |
 | `POST` | `/api/auth/logout` | Revoke refresh session and clear cookies |
 | `GET` | `/api/auth/me` | Read current account and assigned roles |
 | `GET` | `/api/doctors` | List active doctors for patient booking |
+| `GET` | `/api/pharmacies` | Doctor-only pharmacy directory for prescription routing |
 | `GET` | `/api/appointments/mine` | Patient's own appointments |
 | `POST` | `/api/appointments` | Request an appointment |
 | `POST` | `/api/appointments/:id/cancel` | Patient-owned or assigned-doctor cancellation |
 | `GET` | `/api/appointments/doctor` | Assigned doctor's appointment queue |
 | `POST` | `/api/appointments/:id/approve` | Approve an assigned request |
 | `POST` | `/api/appointments/:id/reschedule` | Reschedule an assigned appointment |
+| `GET` | `/api/consents/grantees` | Patient list of active doctors and ASHA grantees |
+| `GET` | `/api/consents/mine` | Patient's own consent history |
+| `POST` | `/api/consents` | Grant expiring purpose-bound consent |
+| `POST` | `/api/consents/:id/revoke` | Revoke an owned consent |
+| `GET` | `/api/admin/accounts` | Admin-only pseudonymous account list |
+| `PATCH` | `/api/admin/accounts/:id` | Admin activation/deactivation |
+| `POST` | `/api/admin/accounts/:id/roles` | Assign a non-admin role |
+| `DELETE` | `/api/admin/accounts/:id/roles/:role` | Revoke a non-admin role |
+| `GET` | `/api/pharmacy/prescriptions` | Seller's routed dispensing queue |
+| `GET` | `/api/pharmacy/prescriptions/:id` | Read a prescription routed to the seller |
+| `GET` | `/api/asha/patients` | ASHA roster with active assisted-access consent |
+| `GET` | `/api/asha/patients/:id/records` | ASHA read of a consenting patient's records |
+| `GET` / `POST` | `/api/asha/patients/:id/appointments` | List/request appointments with consent |
+| `POST` | `/api/asha/patients/:id/appointments/:appointmentId/cancel` | Cancel a consented patient's appointment |
 | `GET` | `/api/openapi.json` | OpenAPI document |
 | `GET` | `/api/docs` | API docs landing page |
 
@@ -129,9 +153,9 @@ erDiagram
 
 - Production must set a high-entropy `JWT_SECRET`, real database credentials, HTTPS, and a private DB network. Development OTP is not an email or phone verification mechanism.
 - Refresh tokens are opaque, stored as SHA-256 digests, rotated on refresh, and revocable. Access and refresh values are set as HttpOnly cookies. Add a deployment-specific CSRF/Origin policy before exposing the API cross-site.
-- Public password registration can create patient accounts only. Doctor, seller, and administrator roles require trusted provisioning; the portal selector can self-assign roles only in local development.
-- Administrators are restricted by policy to aggregated, privacy-protected indicators, with groups under five suppressed. That analytics API is not implemented yet.
-- Doctors can access appointment details only for appointments assigned to them; patient record access still requires a valid appointment or explicit consent. Sellers can only receive prescriptions routed for dispensing and manage their own inventory. Prescription/stock endpoints are not implemented yet.
+- Public password registration can create patient accounts only. Staff roles must be assigned by an admin; OTP role self-assignment is restricted to local development.
+- Administrators have aggregate analytics and a pseudonymous account/role view, but small-cell suppression in the analytics API still needs implementation and verification.
+- Doctors can access patient records with an assigned non-cancelled appointment or active, unexpired `patient_records` consent. ASHA access requires `assisted_access` consent on every request. Sellers can read only prescriptions routed to their pharmacy and manage their own inventory.
 - Live teleconsultation requires connectivity and is not offline capable.
 - Patient data retention/deletion, sync conflict policy, and operational backups need deployment and Phase 2 decisions before handling real health data. No real patient data should be used.
 

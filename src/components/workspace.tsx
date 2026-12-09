@@ -14,6 +14,7 @@ export const roleAccent: Record<Role, string> = {
   doctor: '40 55% 26%',
   admin: '16 55% 29%',
   seller: '172 24% 26%',
+  asha: '132 28% 25%',
 };
 
 export interface WorkspaceNavItem {

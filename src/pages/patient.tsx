@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -18,6 +19,7 @@ import {
   Phone,
   Pill,
   Search,
+  ShieldCheck,
   Sparkles,
   Stethoscope,
   Upload,
@@ -33,11 +35,17 @@ import {
   createAppointment,
   describeApiError,
   getCareProviders,
+  getConsentGrantees,
   getMyAppointments,
+  getMyConsents,
   getMyPatientRecords,
   getPharmacyCatalog,
+  grantConsent,
+  revokeConsent,
   type AppointmentRecord,
   type CareProvider,
+  type ConsentGrantee,
+  type ConsentRecord,
   type PharmacyMedicine,
 } from '@/lib/api';
 
@@ -128,6 +136,7 @@ const nav: WorkspaceNavItem[] = [
   { to: '/patient/guidance', label: 'Symptom guidance', icon: Sparkles },
   { to: '/patient/appointments', label: 'Appointments', icon: CalendarDays },
   { to: '/patient/records', label: 'Health records', icon: FileText },
+  { to: '/patient/consent', label: 'Consent & sharing', icon: ShieldCheck },
   { to: '/patient/medicines', label: 'Medicines', icon: Pill },
   { to: '/patient/schemes', label: 'Schemes', icon: Landmark },
   { to: '/patient/emergency', label: 'Emergency', icon: Ambulance },
@@ -611,6 +620,163 @@ export function PatientRecords() {
           </Panel>
         </div>
       </div>
+    </>
+  );
+}
+
+export function PatientConsents() {
+  const [grantees, setGrantees] = useState<ConsentGrantee[]>([]);
+  const [consents, setConsents] = useState<ConsentRecord[]>([]);
+  const [granteeUserId, setGranteeUserId] = useState('');
+  const [expiresAt, setExpiresAt] = useState(() => {
+    const date = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+    return date.toISOString().slice(0, 16);
+  });
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([getConsentGrantees(), getMyConsents()])
+      .then(([availableGrantees, currentConsents]) => {
+        if (!active) return;
+        setGrantees(availableGrantees);
+        setConsents(currentConsents);
+      })
+      .catch((error) => toast.error('Consent settings did not load', { description: describeApiError(error) }))
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  const refreshConsents = async () => {
+    try {
+      setConsents(await getMyConsents());
+    } catch (error) {
+      toast.error('Consent changed, but the list could not refresh', { description: describeApiError(error) });
+    }
+  };
+
+  const grant = async () => {
+    const grantee = grantees.find((item) => item.userId === granteeUserId);
+    const expiry = new Date(expiresAt);
+    if (!grantee || !Number.isFinite(expiry.getTime()) || expiry.getTime() <= Date.now()) {
+      toast.error('Choose an active care provider and a future expiry time.');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await grantConsent({
+        granteeUserId: grantee.userId,
+        purpose: grantee.role === 'asha' ? 'assisted_access' : 'patient_records',
+        expiresAt: expiry.toISOString(),
+      });
+      setGranteeUserId('');
+      toast.success('Consent granted', { description: `Access expires ${expiry.toLocaleString('en-IN')}.` });
+      await refreshConsents();
+    } catch (error) {
+      toast.error('Consent could not be granted', { description: describeApiError(error) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const revoke = async (consent: ConsentRecord) => {
+    setBusy(true);
+    try {
+      await revokeConsent(consent.id);
+      setConsents((current) => current.map((item) => item.id === consent.id
+        ? { ...item, revokedAt: new Date().toISOString() }
+        : item));
+      toast.success('Consent revoked', { description: 'Access is blocked on the next request.' });
+    } catch (error) {
+      toast.error('Consent could not be revoked', { description: describeApiError(error) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <PageHead
+        title="Consent & sharing"
+        lede="You choose who can access your records, for what purpose, and until when."
+      />
+
+      <Panel eyebrow="Your control" title="Grant expiring access">
+        <p className="mb-5 text-[14px] leading-relaxed text-muted-foreground">
+          Doctor access is for patient records. ASHA assisted access is limited to consented records and appointment support. Revocation blocks the next request.
+        </p>
+        <div className="grid gap-4 md:grid-cols-[1fr_1fr_auto] md:items-end">
+          <label className="block">
+            <span className="label mb-2 block">Care provider</span>
+            <Select value={granteeUserId} onValueChange={setGranteeUserId}>
+              <SelectTrigger className="h-11 rounded-lg">
+                <SelectValue placeholder="Choose a doctor or ASHA worker" />
+              </SelectTrigger>
+              <SelectContent>
+                {grantees.map((grantee) => (
+                  <SelectItem key={grantee.userId} value={grantee.userId}>
+                    {grantee.name} · {grantee.role === 'asha' ? 'ASHA assisted access' : 'Doctor records access'}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </label>
+          <label className="block">
+            <span className="label mb-2 block">Access expires</span>
+            <Input
+              type="datetime-local"
+              min={new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16)}
+              value={expiresAt}
+              onChange={(event) => setExpiresAt(event.target.value)}
+              className="h-11 rounded-lg"
+            />
+          </label>
+          <Button onClick={grant} disabled={busy || loading || !granteeUserId || !expiresAt} className="bg-role text-primary-foreground hover:bg-role/90">
+            Grant consent
+          </Button>
+        </div>
+        {!loading && grantees.length === 0 && (
+          <p className="mt-4 text-[13px] text-muted-foreground">No active doctors or ASHA workers are available for consent.</p>
+        )}
+      </Panel>
+
+      <Panel eyebrow="Consent history" title="Active and past grants" className="mt-6">
+        {loading ? (
+          <p className="py-5 text-[14px] text-muted-foreground">Loading consent history…</p>
+        ) : consents.length === 0 ? (
+          <EmptyState title="No consent grants yet" body="A provider can access your records only after you grant consent here." />
+        ) : (
+          <div className="divide-y">
+            {consents.map((consent) => {
+              const active = !consent.revokedAt && new Date(consent.expiresAt).getTime() > Date.now();
+              return (
+                <div key={consent.id} className="flex flex-wrap items-center gap-4 py-4">
+                  <div className="min-w-[220px] flex-1">
+                    <p className="font-medium">{consent.granteeName}</p>
+                    <p className="text-[13px] text-muted-foreground">
+                      {consent.purpose === 'assisted_access' ? 'ASHA-assisted records and appointment support' : 'Doctor patient-record access'}
+                    </p>
+                    <p className="mt-1 text-[12px] text-muted-foreground">
+                      Expires {new Date(consent.expiresAt).toLocaleString('en-IN')}
+                    </p>
+                  </div>
+                  <Chip tone={active ? 'good' : 'neutral'}>
+                    {active ? 'Active' : consent.revokedAt ? 'Revoked' : 'Expired'}
+                  </Chip>
+                  {active && (
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => revoke(consent)}>
+                      Revoke
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Panel>
     </>
   );
 }

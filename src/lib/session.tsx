@@ -3,13 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { getFromStorage, saveToStorage, type Lang } from '@/lib/utils';
 import { logoutSession, refreshSession, type SessionResponse } from '@/lib/api';
 
-export type Role = 'patient' | 'doctor' | 'admin' | 'seller';
+export type Role = 'patient' | 'doctor' | 'admin' | 'seller' | 'asha';
 
 export const workspacePath: Record<Role, string> = {
   patient: '/patient',
   doctor: '/doctor',
   admin: '/admin',
   seller: '/pharmacy',
+  asha: '/asha',
 };
 
 interface SessionContextValue {

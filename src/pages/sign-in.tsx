@@ -13,6 +13,7 @@ const roles: { role: Role; label: string; icon: typeof Users; headline: string; 
   { role: 'doctor', label: 'Doctor', icon: Stethoscope, headline: 'The queue, in order.', lede: 'Requests arrive in the sequence patients made them. Every read is logged.' },
   { role: 'seller', label: 'Pharmacy', icon: Store, headline: 'What is on the shelf.', lede: 'Publish stock patients can actually rely on, with the timestamp it was true.' },
   { role: 'admin', label: 'District', icon: Landmark, headline: 'The load, not the person.', lede: 'Aggregated indicators only. Groups under five people are never shown.' },
+  { role: 'asha', label: 'ASHA worker', icon: Users, headline: 'Care with consent.', lede: 'Support appointments and records only for patients who grant active assisted-access consent.' },
 ];
 
 /** The API answers with codes, not sentences. Name the ones that change what a person does next. */

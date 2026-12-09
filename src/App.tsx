@@ -22,12 +22,14 @@ const patientModule = () => import('@/pages/patient');
 const doctorModule = () => import('@/pages/doctor');
 const adminModule = () => import('@/pages/admin');
 const pharmacyModule = () => import('@/pages/pharmacy');
+const ashaModule = () => import('@/pages/asha');
 
 const PatientWorkspace = fromModule(patientModule, 'PatientWorkspace');
 const PatientHome = fromModule(patientModule, 'PatientHome');
 const PatientGuidance = fromModule(patientModule, 'PatientGuidance');
 const PatientAppointments = fromModule(patientModule, 'PatientAppointments');
 const PatientRecords = fromModule(patientModule, 'PatientRecords');
+const PatientConsents = fromModule(patientModule, 'PatientConsents');
 const PatientMedicines = fromModule(patientModule, 'PatientMedicines');
 const PatientSchemes = fromModule(patientModule, 'PatientSchemes');
 const PatientEmergency = fromModule(patientModule, 'PatientEmergency');
@@ -42,12 +44,18 @@ const AdminWorkspace = fromModule(adminModule, 'AdminWorkspace');
 const AdminOverview = fromModule(adminModule, 'AdminOverview');
 const AdminVillages = fromModule(adminModule, 'AdminVillages');
 const AdminResources = fromModule(adminModule, 'AdminResources');
+const AdminAccounts = fromModule(adminModule, 'AdminAccounts');
 const AdminReports = fromModule(adminModule, 'AdminReports');
 
 const PharmacyWorkspace = fromModule(pharmacyModule, 'PharmacyWorkspace');
 const PharmacyStock = fromModule(pharmacyModule, 'PharmacyStock');
 const PharmacyLedger = fromModule(pharmacyModule, 'PharmacyLedger');
 const PharmacyInsights = fromModule(pharmacyModule, 'PharmacyInsights');
+
+const AshaWorkspace = fromModule(ashaModule, 'AshaWorkspace');
+const AshaHome = fromModule(ashaModule, 'AshaHome');
+const AshaAppointments = fromModule(ashaModule, 'AshaAppointments');
+const AshaRecords = fromModule(ashaModule, 'AshaRecords');
 
 function LoadingShell() {
   return (
@@ -74,6 +82,7 @@ const App = () => (
                 <Route path="guidance" element={<PatientGuidance />} />
                 <Route path="appointments" element={<PatientAppointments />} />
                 <Route path="records" element={<PatientRecords />} />
+                <Route path="consent" element={<PatientConsents />} />
                 <Route path="medicines" element={<PatientMedicines />} />
                 <Route path="schemes" element={<PatientSchemes />} />
                 <Route path="emergency" element={<PatientEmergency />} />
@@ -90,6 +99,7 @@ const App = () => (
                 <Route index element={<AdminOverview />} />
                 <Route path="villages" element={<AdminVillages />} />
                 <Route path="resources" element={<AdminResources />} />
+                <Route path="accounts" element={<AdminAccounts />} />
                 <Route path="reports" element={<AdminReports />} />
               </Route>
 
@@ -97,6 +107,12 @@ const App = () => (
                 <Route index element={<PharmacyStock />} />
                 <Route path="ledger" element={<PharmacyLedger />} />
                 <Route path="insights" element={<PharmacyInsights />} />
+              </Route>
+
+              <Route path="/asha" element={<RequireWorkspace role="asha"><AshaWorkspace /></RequireWorkspace>}>
+                <Route index element={<AshaHome />} />
+                <Route path="appointments" element={<AshaAppointments />} />
+                <Route path="records" element={<AshaRecords />} />
               </Route>
 
               <Route path="/auth" element={<Navigate to="/login" replace />} />

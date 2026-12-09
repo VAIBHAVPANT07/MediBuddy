@@ -5,7 +5,7 @@ import argon2 from 'argon2';
 import { z } from 'zod';
 import { pool, audit } from './db.js';
 
-export const roleSchema = z.enum(['patient', 'doctor', 'admin', 'seller']);
+export const roleSchema = z.enum(['patient', 'doctor', 'admin', 'seller', 'asha']);
 export const registerSchema = z.object({
   phone: z.string().regex(/^\+?[0-9]{8,15}$/).optional(),
   email: z.string().email().max(254).optional(),
@@ -30,7 +30,7 @@ export function isAllowedLoginPhone(phone: string) {
   return allowedLoginPhones.has(normalized);
 }
 export function canSelfAssignRole(environment: string | undefined, assignedRoles: string[], requestedRole: string) {
-  if (environment !== 'production') return true;
+  if (environment === 'development') return true;
   if (assignedRoles.length > 0) return assignedRoles.includes(requestedRole);
   return requestedRole === 'patient';
 }
@@ -76,7 +76,8 @@ async function issueSession(user: SessionUser, response: Response) {
 }
 async function userRoles(userId: string) {
   const { rows } = await pool.query<{ name: string }>(
-    `SELECT r.name FROM roles r JOIN user_roles ur ON ur.role_id=r.id WHERE ur.user_id=$1 ORDER BY r.name`, [userId]);
+    `SELECT r.name FROM users u JOIN user_roles ur ON ur.user_id=u.id
+     JOIN roles r ON r.id=ur.role_id WHERE u.id=$1 AND u.is_active=true ORDER BY r.name`, [userId]);
   return rows.map((row) => row.name);
 }
 async function attachRole(client: import('pg').PoolClient, userId: string, role: string) {
@@ -176,19 +177,19 @@ export async function verifyPhoneOtp(request: Request, response: Response) {
       await client.query('COMMIT');
       return response.status(401).json({ error: 'invalid_otp' });
     }
-    const existingUsers = await client.query<SessionUser>(`SELECT id,phone,email FROM users
+    const existingUsers = await client.query<SessionUser & { is_active: boolean }>(`SELECT id,phone,email,is_active FROM users
       WHERE phone=$1 FOR UPDATE`, [phone]);
     const account = existingUsers.rows[0];
-    if (existingUsers.rows.some((user) => user.phone !== phone)) {
+    if (account && !account.is_active) {
       await client.query('ROLLBACK');
-      return response.status(409).json({ error: 'account_contact_mismatch' });
+      return response.status(403).json({ error: 'account_inactive' });
     }
     const { rows } = account
-      ? await client.query<SessionUser>(`UPDATE users SET is_active=true WHERE id=$1 RETURNING id,phone,email`, [account.id])
+      ? await client.query<SessionUser>(`SELECT id,phone,email FROM users WHERE id=$1`, [account.id])
       : await client.query<SessionUser>(`INSERT INTO users(phone) VALUES($1) RETURNING id,phone,email`, [phone]);
     const user = rows[0];
     let assignedRoles = await client.query<{ name: string }>(`SELECT r.name FROM roles r JOIN user_roles ur ON ur.role_id=r.id WHERE ur.user_id=$1`, [user.id]);
-    if (process.env.NODE_ENV !== 'production' && assignedRoles.rows.length === 0 && parsed.data.role !== 'patient') {
+    if (process.env.NODE_ENV === 'development' && assignedRoles.rows.length === 0 && parsed.data.role !== 'patient') {
       await attachRole(client,user.id,parsed.data.role);
       assignedRoles = await client.query<{ name: string }>(`SELECT r.name FROM roles r JOIN user_roles ur ON ur.role_id=r.id WHERE ur.user_id=$1`, [user.id]);
     }
@@ -254,7 +255,7 @@ export function requireRole(...roles: string[]) {
     if (!request.user) return response.status(401).json({ error: 'authentication_required' });
     try {
       const actualRoles = await userRoles(request.user.id);
-      if (!roles.some((role) => actualRoles.includes(role))) {
+      if (!roles.includes(request.user.role) || !actualRoles.includes(request.user.role)) {
         await audit({ actorUserId: request.user.id, action: 'authorize', resourceType: 'route', outcome: 'denied', metadata: { requiredRoles: roles } });
         return response.status(403).json({ error: 'forbidden' });
       }

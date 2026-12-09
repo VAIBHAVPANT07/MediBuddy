@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
@@ -9,7 +9,17 @@ import { PageHead, Workspace, type WorkspaceNavItem } from '@/components/workspa
 import { useSession } from '@/lib/session';
 import { useSync } from '@/lib/sync';
 import { VILLAGES, cn } from '@/lib/utils';
-import { describeApiError, getAdminAnalytics, getApiHealth, type ApiHealth } from '@/lib/api';
+import {
+  assignAccountRole,
+  describeApiError,
+  getAdminAccounts,
+  getAdminAnalytics,
+  getApiHealth,
+  revokeAccountRole,
+  setAccountActive,
+  type AdminAccount,
+  type ApiHealth,
+} from '@/lib/api';
 
 type Analytics = Awaited<ReturnType<typeof getAdminAnalytics>>;
 
@@ -17,6 +27,7 @@ const nav: WorkspaceNavItem[] = [
   { to: '/admin', label: 'Network pulse', icon: Activity, end: true },
   { to: '/admin/villages', label: 'Villages', icon: MapPin },
   { to: '/admin/resources', label: 'Resources', icon: Truck },
+  { to: '/admin/accounts', label: 'Accounts', icon: ShieldCheck },
   { to: '/admin/reports', label: 'Reports', icon: FileDown },
 ];
 
@@ -265,6 +276,128 @@ const reportTypes = [
   { value: 'villages', label: 'Community counts' },
   { value: 'conditions', label: 'Aggregated conditions' },
 ];
+
+const assignableRoles = ['patient', 'doctor', 'seller', 'asha'] as const;
+type AssignableRole = typeof assignableRoles[number];
+const isAssignableRole = (role: string): role is AssignableRole => assignableRoles.some((value) => value === role);
+
+export function AdminAccounts() {
+  const [accounts, setAccounts] = useState<AdminAccount[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [role, setRole] = useState<AssignableRole>('doctor');
+  const [busyUserId, setBusyUserId] = useState<string | null>(null);
+
+  const reload = useCallback(async () => {
+    try {
+      setAccounts(await getAdminAccounts());
+    } catch (error) {
+      toast.error('Account list did not load', { description: describeApiError(error) });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const updateAccount = async (account: AdminAccount, update: () => Promise<unknown>, success: string) => {
+    setBusyUserId(account.userId);
+    try {
+      await update();
+      toast.success(success);
+      await reload();
+    } catch (error) {
+      toast.error('Account could not be updated', { description: describeApiError(error) });
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  return (
+    <>
+      <PageHead
+        title="Account controls"
+        lede="Manage account status and non-admin roles. Only pseudonymous IDs, status, and assigned roles are shown."
+      />
+      <Panel eyebrow="Pseudonymous account controls" title="Accounts and roles">
+        <p className="mb-5 text-[13px] leading-relaxed text-muted-foreground">
+          Admin roles cannot be granted or removed here. Deactivating an account blocks its next protected request.
+        </p>
+        {loading ? (
+          <p className="py-6 text-[14px] text-muted-foreground">Loading accounts…</p>
+        ) : accounts.length === 0 ? (
+          <EmptyState title="No accounts available" body="The account directory returned no accounts." />
+        ) : (
+          <div className="divide-y">
+            {accounts.map((account) => {
+              const busy = busyUserId === account.userId;
+              const alreadyAssigned = account.roles.includes(role);
+              return (
+                <div key={account.userId} className="flex flex-wrap items-center gap-3 py-5">
+                  <div className="min-w-[220px] flex-1">
+                    <p className="font-mono text-[12px]">{account.userId}</p>
+                    <p className="mt-1 text-[12px] text-muted-foreground">
+                      Created {new Date(account.createdAt).toLocaleDateString('en-IN')}
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {account.roles.map((assignedRole) => (
+                        <span key={assignedRole} className="inline-flex items-center gap-1">
+                          <Chip tone="neutral">{assignedRole}</Chip>
+                          {isAssignableRole(assignedRole) && (
+                            <button
+                              className="text-[11px] text-muted-foreground underline"
+                              disabled={busy}
+                              onClick={() => updateAccount(
+                                account,
+                                () => revokeAccountRole(account.userId, assignedRole),
+                                'Role revoked',
+                              )}
+                            >
+                              remove
+                            </button>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <Chip tone={account.isActive ? 'good' : 'warn'}>{account.isActive ? 'Active' : 'Inactive'}</Chip>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => updateAccount(
+                      account,
+                      () => setAccountActive(account.userId, !account.isActive),
+                      account.isActive ? 'Account deactivated' : 'Account activated',
+                    )}
+                  >
+                    {account.isActive ? 'Deactivate' : 'Activate'}
+                  </Button>
+                  <Select value={role} onValueChange={(value) => { if (isAssignableRole(value)) setRole(value); }}>
+                    <SelectTrigger className="h-9 w-32">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {assignableRoles.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    size="sm"
+                    disabled={busy || alreadyAssigned}
+                    onClick={() => updateAccount(account, () => assignAccountRole(account.userId, role), 'Role assigned')}
+                  >
+                    Assign role
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Panel>
+    </>
+  );
+}
 
 export function AdminReports() {
   const { analytics } = useAnalytics();
