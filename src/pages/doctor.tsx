@@ -32,6 +32,7 @@ import {
   describeApiError,
   getDoctorAppointments,
   getDoctorPatients,
+  getPharmacies,
   getPatientRecords,
   rescheduleAppointment,
   type AppointmentRecord,
@@ -45,7 +46,7 @@ interface DoctorData {
   patients: PatientRecord[];
   loading: boolean;
   act: (id: string, action: 'approve' | 'cancel' | 'reschedule', scheduledAt?: string) => Promise<void>;
-  prescribe: (patientId: string, medicationName: string, instructions: string) => Promise<boolean>;
+  prescribe: (patientId: string, medicationName: string, instructions: string, sellerId?: string) => Promise<boolean>;
 }
 
 const DoctorContext = createContext<DoctorData | null>(null);
@@ -98,10 +99,12 @@ export function DoctorDataProvider({ children }: { children: ReactNode }) {
     }
   }, [appointments]);
 
-  const prescribe = useCallback(async (patientId: string, medicationName: string, instructions: string) => {
+  const prescribe = useCallback(async (patientId: string, medicationName: string, instructions: string, sellerId?: string) => {
     try {
-      await createPrescription({ patientId, medicationName, instructions });
-      toast.success('Prescription signed', { description: 'Written to the patient record.' });
+      await createPrescription({ patientId, medicationName, instructions, sellerId });
+      toast.success('Prescription signed', {
+        description: sellerId ? 'Written to the patient record and routed to the selected pharmacy.' : 'Written to the patient record.',
+      });
       return true;
     } catch (error) {
       toast.error('Prescription not saved', { description: describeApiError(error) });
@@ -425,17 +428,27 @@ export function DoctorConsult() {
 
 export function DoctorPrescribe() {
   const { patients, prescribe } = useDoctorData();
+  const [pharmacies, setPharmacies] = useState<Array<{ sellerId: string; name: string }>>([]);
   const [patientId, setPatientId] = useState('');
+  const [sellerId, setSellerId] = useState('');
   const [medication, setMedication] = useState('');
   const [instructions, setInstructions] = useState('');
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    let active = true;
+    getPharmacies()
+      .then((rows) => { if (active) setPharmacies(rows); })
+      .catch((error) => toast.error('Pharmacy directory did not load', { description: describeApiError(error) }));
+    return () => { active = false; };
+  }, []);
+
   const submit = async () => {
     if (!patientId || !medication.trim()) return;
     setBusy(true);
-    const ok = await prescribe(patientId, medication.trim(), instructions.trim() || medication.trim());
+    const ok = await prescribe(patientId, medication.trim(), instructions.trim() || medication.trim(), sellerId || undefined);
     setBusy(false);
-    if (ok) { setMedication(''); setInstructions(''); setPatientId(''); }
+    if (ok) { setMedication(''); setInstructions(''); setPatientId(''); setSellerId(''); }
   };
 
   return (
@@ -485,11 +498,26 @@ export function DoctorPrescribe() {
             />
           </label>
 
+          <label className="mt-4 block">
+            <span className="label mb-2 block">Route to pharmacy (optional)</span>
+            <Select value={sellerId || 'none'} onValueChange={(value) => setSellerId(value === 'none' ? '' : value)}>
+              <SelectTrigger className="h-11 rounded-lg">
+                <SelectValue placeholder="No pharmacy selected" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Do not route</SelectItem>
+                {pharmacies.map((pharmacy) => (
+                  <SelectItem key={pharmacy.sellerId} value={pharmacy.sellerId}>{pharmacy.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </label>
+
           <Button size="lg" onClick={submit} disabled={!patientId || !medication.trim() || busy} className="mt-6 w-full bg-role text-primary-foreground hover:bg-role/90">
             {busy ? 'Signing…' : 'Sign and send'} <Check />
           </Button>
           <p className="mt-3 text-[12px] leading-relaxed text-muted-foreground">
-            Doses are typed by you. Nothing in this app suggests one, and the pharmacy sees the medicine name when it is published to stock.
+            Doses are typed by you. Nothing in this app suggests one. A routed pharmacy can read this prescription for dispensing.
           </p>
         </Panel>
 
