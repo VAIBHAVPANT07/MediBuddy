@@ -29,6 +29,7 @@ const PatientHome = fromModule(patientModule, 'PatientHome');
 const PatientGuidance = fromModule(patientModule, 'PatientGuidance');
 const PatientAppointments = fromModule(patientModule, 'PatientAppointments');
 const PatientRecords = fromModule(patientModule, 'PatientRecords');
+const PatientConsents = fromModule(patientModule, 'PatientConsents');
 const PatientMedicines = fromModule(patientModule, 'PatientMedicines');
 const PatientSchemes = fromModule(patientModule, 'PatientSchemes');
 const PatientEmergency = fromModule(patientModule, 'PatientEmergency');
@@ -78,6 +79,7 @@ const App = () => (
                 <Route path="guidance" element={<PatientGuidance />} />
                 <Route path="appointments" element={<PatientAppointments />} />
                 <Route path="records" element={<PatientRecords />} />
+                <Route path="consent" element={<PatientConsents />} />
                 <Route path="medicines" element={<PatientMedicines />} />
                 <Route path="schemes" element={<PatientSchemes />} />
                 <Route path="emergency" element={<PatientEmergency />} />
