@@ -1,4 +1,4 @@
-type Role = 'patient' | 'doctor' | 'admin' | 'seller';
+type Role = 'patient' | 'doctor' | 'admin' | 'seller' | 'asha';
 export interface SessionResponse { user:{id:string;phone:string|null;email:string|null;role:string};roles?:string[] }
 
 export interface CareProvider { id: string; name: string; specialty: string }
@@ -14,6 +14,16 @@ export interface AppointmentRecord {
 }
 export interface PatientRecord { patientId:string; name:string; birthDate?:string; village?:string; district?:string; lastVisit?:string }
 export interface PharmacyMedicine { id:string; name:string; category:string|null; stock:number; price:number; expiry?:string }
+export interface ConsentGrantee { userId:string; role:'doctor'|'asha'; name:string }
+export interface ConsentRecord {
+  id:string; purpose:'patient_records'|'assisted_access'; granteeUserId:string;
+  granteeRole:'doctor'|'asha'; granteeName:string; grantedAt:string; expiresAt:string; revokedAt:string|null;
+}
+export interface AdminAccount { userId:string; isActive:boolean; createdAt:string; roles:string[] }
+export interface RoutedPrescription {
+  id:string; issuedAt:string; medicationName:string|null; instructions:string|null; patientId?:string; patientName?:string;
+}
+export interface AshaPatient { patientId:string; name:string; village:string|null; district:string|null; consentExpiresAt:string }
 
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '');
 
@@ -93,8 +103,24 @@ export async function getDoctorPatients() {
 }
 export async function getPatientRecords(id:string) { return apiRequest<{encounters:Array<{id:string;occurredAt:string;summary:string}>;prescriptions:Array<{id:string;issuedAt:string;medicationName:string;instructions:string}>;vaccinations:Array<{id:string;vaccineName:string;administeredAt:string}>}>(`/patients/${id}/records`); }
 export async function getMyPatientRecords() { return apiRequest<{patientId:string;encounters:Array<{id:string;occurredAt:string;summary:string}>;prescriptions:Array<{id:string;issuedAt:string;medicationName:string;instructions:string}>;vaccinations:Array<{id:string;vaccineName:string;administeredAt:string}>}>('/patients/records/mine'); }
-export async function createPrescription(input:{patientId:string;medicationName:string;instructions:string}) { return apiRequest('/prescriptions',{method:'POST',body:JSON.stringify(input)}); }
+export async function createPrescription(input:{patientId:string;medicationName:string;instructions:string;sellerId?:string}) { return apiRequest('/prescriptions',{method:'POST',body:JSON.stringify(input)}); }
 export async function getPharmacyInventory() { const result=await apiRequest<{medicines:PharmacyMedicine[]}>('/pharmacy/inventory'); return result.medicines; }
 export async function getPharmacyCatalog() { const result=await apiRequest<{medicines:PharmacyMedicine[]}>('/pharmacy/catalog'); return result.medicines; }
 export async function createPharmacyMedicine(input:{name:string;category:string;price:number;stock:number}) { const result=await apiRequest<{medicine:PharmacyMedicine}>('/pharmacy/inventory',{method:'POST',body:JSON.stringify(input)}); return result.medicine; }
 export async function getAdminAnalytics() { return apiRequest<{totalPatients:number;encountersToday:number;topConditions:Array<{name:string;count:number}>;villages:Array<{name:string;district:string;patients:number;visits:number}>}>('/admin/analytics'); }
+export async function getConsentGrantees() { const result=await apiRequest<{grantees:ConsentGrantee[]}>('/consents/grantees'); return result.grantees; }
+export async function getMyConsents() { const result=await apiRequest<{consents:ConsentRecord[]}>('/consents/mine'); return result.consents; }
+export async function grantConsent(input:{granteeUserId:string;purpose:ConsentRecord['purpose'];expiresAt:string}) { return apiRequest<{consent:Pick<ConsentRecord,'id'|'purpose'|'granteeUserId'|'grantedAt'|'expiresAt'|'revokedAt'>}>('/consents',{method:'POST',body:JSON.stringify(input)}); }
+export async function revokeConsent(id:string) { return apiRequest(`/consents/${id}/revoke`,{method:'POST'}); }
+export async function getAdminAccounts() { const result=await apiRequest<{accounts:AdminAccount[]}>('/admin/accounts'); return result.accounts; }
+export async function setAccountActive(id:string,isActive:boolean) { return apiRequest(`/admin/accounts/${id}`,{method:'PATCH',body:JSON.stringify({isActive})}); }
+export async function assignAccountRole(id:string,role:'patient'|'doctor'|'seller'|'asha') { return apiRequest(`/admin/accounts/${id}/roles`,{method:'POST',body:JSON.stringify({role})}); }
+export async function revokeAccountRole(id:string,role:'patient'|'doctor'|'seller'|'asha') { return apiRequest(`/admin/accounts/${id}/roles/${role}`,{method:'DELETE'}); }
+export async function getPharmacies() { const result=await apiRequest<{pharmacies:Array<{sellerId:string;name:string}>}>('/pharmacies'); return result.pharmacies; }
+export async function getRoutedPrescriptions() { const result=await apiRequest<{prescriptions:RoutedPrescription[]}>('/pharmacy/prescriptions'); return result.prescriptions; }
+export async function getRoutedPrescription(id:string) { const result=await apiRequest<{prescription:RoutedPrescription}>(`/pharmacy/prescriptions/${id}`); return result.prescription; }
+export async function getAshaPatients() { const result=await apiRequest<{patients:AshaPatient[]}>('/asha/patients'); return result.patients; }
+export async function getAshaPatientRecords(id:string) { return apiRequest<{encounters:Array<{id:string;occurredAt:string;summary:string}>;prescriptions:Array<{id:string;issuedAt:string;medicationName:string;instructions:string}>;vaccinations:Array<{id:string;vaccineName:string;administeredAt:string}>}>(`/asha/patients/${id}/records`); }
+export async function getAshaAppointments(id:string) { const result=await apiRequest<{appointments:AppointmentRecord[]}>(`/asha/patients/${id}/appointments`); return result.appointments; }
+export async function createAshaAppointment(id:string,input:{doctorId:string;scheduledAt:string;reason?:string}) { const result=await apiRequest<{appointment:AppointmentRecord}>(`/asha/patients/${id}/appointments`,{method:'POST',body:JSON.stringify(input)}); return result.appointment; }
+export async function cancelAshaAppointment(patientId:string,appointmentId:string) { const result=await apiRequest<{appointment:AppointmentRecord}>(`/asha/patients/${patientId}/appointments/${appointmentId}/cancel`,{method:'POST'}); return result.appointment; }

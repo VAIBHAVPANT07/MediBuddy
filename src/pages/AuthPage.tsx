@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { translations, saveToStorage, cn } from '@/lib/utils';
 import { Logo, roleColors, type Role } from '@/components/portal';
 import { requestOtp, verifyOtp } from '@/lib/api';
-import { User, Stethoscope, Shield, Store, Globe, ArrowUpRight, ArrowLeft, Check, Languages, Video, Pill, Ambulance } from 'lucide-react';
+import { User, Stethoscope, Shield, Store, Globe, ArrowUpRight, ArrowLeft, Check, Languages, Video, Pill, Ambulance, Users } from 'lucide-react';
 
 interface AuthPageProps {
   onLogin: (role: string) => void;
@@ -31,6 +31,7 @@ export default function AuthPage({ onLogin }: AuthPageProps) {
     { id: 'doctor', name: t.doctor, icon: Stethoscope, description: 'Run your day — queue, history, video calls and e-prescriptions.', features: ['Schedule', 'Tele-consult', 'Rx'] },
     { id: 'admin', name: t.admin, icon: Shield, description: 'See the health of every village and where resources are short.', features: ['Analytics', 'Resources', 'Reports'] },
     { id: 'seller', name: t.seller, icon: Store, description: 'Stock, expiry and sales for your pharmacy, always up to date.', features: ['Inventory', 'Ledger', 'Insights'] },
+    { id: 'asha', name: t.asha, icon: Users, description: 'Support a patient only while their assisted-access consent is active.', features: ['Consent-based', 'Appointments', 'Records'] },
   ];
   const active = roles.find((r) => r.id === selectedRole)!;
 

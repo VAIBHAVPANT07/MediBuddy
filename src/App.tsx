@@ -8,6 +8,7 @@ import PatientPortal from './pages/PatientPortal';
 import DoctorPortal from './pages/DoctorPortal';
 import AdminPortal from './pages/AdminPortal';
 import SellerPortal from './pages/SellerPortal';
+import AshaPortal from './pages/AshaPortal';
 import { logoutSession, refreshSession } from '@/lib/api';
 
 const queryClient = new QueryClient();
@@ -56,6 +57,8 @@ const App = () => {
         return <AdminPortal onLogout={handleLogout} />;
       case 'seller':
         return <SellerPortal onLogout={handleLogout} />;
+      case 'asha':
+        return <AshaPortal onLogout={handleLogout} />;
       default:
         return <AuthPage onLogin={handleLogin} />;
     }

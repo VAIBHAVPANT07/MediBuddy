@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { toast } from 'sonner';
 import { getFromStorage, cn } from '@/lib/utils';
 import { PortalShell, Panel, Stat, Pill, Initials } from '@/components/portal';
-import { approveAppointment, cancelAppointment, getDoctorAppointments, getDoctorPatients, getPatientRecords, createPrescription as createPrescriptionRequest, rescheduleAppointment, type AppointmentRecord, type PatientRecord } from '@/lib/api';
+import { approveAppointment, cancelAppointment, getDoctorAppointments, getDoctorPatients, getPatientRecords, createPrescription as createPrescriptionRequest, rescheduleAppointment, getPharmacies, type AppointmentRecord, type PatientRecord } from '@/lib/api';
 import { Calendar, FileText, Video, Users, Check, X, Download, Search, Mic, MicOff, PhoneOff, ClipboardList, Clock, Activity } from 'lucide-react';
 
 interface DoctorPortalProps {
@@ -37,13 +37,15 @@ export default function DoctorPortal({ onLogout }: DoctorPortalProps) {
   const [reschedulingId, setReschedulingId] = useState<string | null>(null);
   const [rescheduleAt, setRescheduleAt] = useState('');
   const [doctorPatients,setDoctorPatients]=useState<PatientRecord[]>([]);
+  const [pharmacies,setPharmacies]=useState<Array<{sellerId:string;name:string}>>([]);
+  const [selectedPharmacy,setSelectedPharmacy]=useState('');
 
   const userMobile = (getFromStorage('userMobile') as string) || '9876543210';
 
   useEffect(() => {
     let active = true;
-    Promise.all([getDoctorAppointments(),getDoctorPatients()])
-      .then(([rows,patients]) => { if (active) { setAppointments(rows as DoctorAppointment[]); setDoctorPatients(patients); } })
+    Promise.all([getDoctorAppointments(),getDoctorPatients(),getPharmacies()])
+      .then(([rows,patients,sellerRows]) => { if (active) { setAppointments(rows as DoctorAppointment[]); setDoctorPatients(patients); setPharmacies(sellerRows); } })
       .catch(() => toast.error('Could not load appointments', { description: 'Check your connection and try again.' }))
       .finally(() => { if (active) setAppointmentsLoading(false); });
     return () => { active = false; };
@@ -76,8 +78,8 @@ export default function DoctorPortal({ onLogout }: DoctorPortalProps) {
   const savePrescription = async () => {
     if (selectedPatient && prescription) {
       try {
-        await createPrescriptionRequest({patientId:selectedPatient,medicationName:prescription,instructions:consultationNotes || prescription});
-        toast.success('Prescription saved to patient record'); setPrescription(''); setConsultationNotes(''); setSelectedPatient('');
+        await createPrescriptionRequest({patientId:selectedPatient,medicationName:prescription,instructions:consultationNotes || prescription,...(selectedPharmacy?{sellerId:selectedPharmacy}:{})});
+        toast.success('Prescription saved to patient record'); setPrescription(''); setConsultationNotes(''); setSelectedPatient(''); setSelectedPharmacy('');
       } catch { toast.error('Prescription could not be saved',{description:'Select a patient assigned to your account.'}); }
     }
   };
@@ -272,6 +274,12 @@ export default function DoctorPortal({ onLogout }: DoctorPortalProps) {
                 ))}
               </SelectContent>
             </Select>
+            <label className="mt-4 block space-y-2 text-sm font-medium">Route to pharmacy (optional)
+              <Select value={selectedPharmacy} onValueChange={setSelectedPharmacy}>
+                <SelectTrigger className="h-12 rounded-2xl"><SelectValue placeholder="Choose a pharmacy for dispensing" /></SelectTrigger>
+                <SelectContent>{pharmacies.map((pharmacy) => <SelectItem key={pharmacy.sellerId} value={pharmacy.sellerId}>{pharmacy.name}</SelectItem>)}</SelectContent>
+              </Select>
+            </label>
             <Textarea
               placeholder="Medicine, dosage, frequency, duration…"
               value={prescription}

@@ -9,6 +9,7 @@ export const roleColors = {
   doctor: '226 70% 52%',
   admin: '18 82% 50%',
   seller: '258 60% 58%',
+  asha: '154 55% 36%',
 } as const;
 
 export type Role = keyof typeof roleColors;
