@@ -54,6 +54,8 @@ const PharmacyInsights = fromModule(pharmacyModule, 'PharmacyInsights');
 
 const AshaWorkspace = fromModule(ashaModule, 'AshaWorkspace');
 const AshaHome = fromModule(ashaModule, 'AshaHome');
+const AshaAppointments = fromModule(ashaModule, 'AshaAppointments');
+const AshaRecords = fromModule(ashaModule, 'AshaRecords');
 
 function LoadingShell() {
   return (
@@ -109,6 +111,8 @@ const App = () => (
 
               <Route path="/asha" element={<RequireWorkspace role="asha"><AshaWorkspace /></RequireWorkspace>}>
                 <Route index element={<AshaHome />} />
+                <Route path="appointments" element={<AshaAppointments />} />
+                <Route path="records" element={<AshaRecords />} />
               </Route>
 
               <Route path="/auth" element={<Navigate to="/login" replace />} />
